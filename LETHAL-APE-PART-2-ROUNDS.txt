@@ -1,0 +1,136 @@
+
+// LETHAL APE — PART 2/5 — HUD & ROUND SYSTEM
+
+function laRoleLabel(role) {
+  if (role === LA_ROLE.SEEKER) return "술래";
+  if (role === LA_ROLE.RUNNER) return "도망자";
+  if (role === LA_ROLE.CAUGHT) return "잡힘";
+  return "대기";
+}
+
+function laUpdateHud(player) {
+  const data = laData(player);
+  player.ui.setBar({
+    id: "la_stamina",
+    value: data.stamina / LA.config.staminaMax,
+    text: "STAMINA " + Math.floor(data.stamina) + "%",
+    color: 0xE8D34A
+  });
+  player.setActionBar(
+    "역할: " + laRoleLabel(data.role) + " | 스태미나: " + Math.floor(data.stamina) + "%",
+    undefined,
+    { pinned: true }
+  );
+}
+
+function laUpdateScoreboard() {
+  api.scoreboard.setLine(0, "ROUND: " + LA.roundNumber);
+  api.scoreboard.setLine(1, "상태: " + LA.phase);
+  api.scoreboard.setLine(2, "남은 시간: " + LA.secondsLeft + "초");
+  api.scoreboard.setLine(3, "술래: " + laCountRole(LA_ROLE.SEEKER));
+  api.scoreboard.setLine(4, "도망자: " + laCountRole(LA_ROLE.RUNNER));
+}
+
+function laSetRole(player, role) {
+  const data = laData(player);
+  data.role = role;
+  data.stamina = LA.config.staminaMax;
+  data.lastDashAt = 0;
+  data.lastStaminaAt = laNow();
+
+  player.setCameraMode("first");
+  player.setMaxHealth(LA.config.maxHealth);
+  player.setHealth(LA.config.maxHealth);
+  player.setGameMode("survival");
+  player.setTeam(
+    role === LA_ROLE.SEEKER ? "la_seeker" :
+    role === LA_ROLE.RUNNER ? "la_runner" : null
+  );
+  player.setSpectator(role === LA_ROLE.CAUGHT);
+  player.setMoveSpeed(
+    role === LA_ROLE.SEEKER ? LA.config.seekerSpeed : LA.config.runnerSpeed
+  );
+
+  if (role === LA_ROLE.SEEKER || role === LA_ROLE.RUNNER) {
+    player.ui.setButton({
+      id: "la_dash",
+      text: "DASH",
+      position: "action1",
+      enabled: true,
+      cooldownMs: LA.config.dashCooldownMs
+    });
+  } else {
+    player.ui.removeButton("la_dash");
+  }
+  laUpdateHud(player);
+}
+
+function laStartCountdown() {
+  if (LA.phase !== "waiting" || api.players.size < LA.config.minPlayers) return;
+
+  LA.phase = "countdown";
+  let remaining = LA.config.countdownSeconds;
+  api.sendTitle("LETHAL APE", "시작까지 " + remaining + "초", 0xE8D34A);
+  laStopTimer("countdownHandle");
+
+  LA.countdownHandle = api.setInterval(() => {
+    if (api.players.size < LA.config.minPlayers) {
+      laStopTimer("countdownHandle");
+      LA.phase = "waiting";
+      laUpdateScoreboard();
+      api.sendTitle("대기 중", "플레이어가 더 필요합니다.", 0xFFFFFF);
+      return;
+    }
+    remaining--;
+    if (remaining > 0) {
+      api.sendTitle("시작까지 " + remaining, "역할 배정 준비 중", 0xE8D34A);
+      return;
+    }
+    laStopTimer("countdownHandle");
+    laStartRound();
+  }, 1000);
+}
+
+function laStartRound() {
+  const roster = Array.from(api.players.values());
+  if (roster.length < LA.config.minPlayers) {
+    LA.phase = "waiting";
+    laUpdateScoreboard();
+    return;
+  }
+
+  LA.roundNumber++;
+  LA.phase = "playing";
+  LA.ending = false;
+  LA.secondsLeft = LA.config.roundSeconds;
+
+  const selected = roster[Math.floor(Math.random() * roster.length)];
+  LA.seekerId = selected.id;
+
+  for (const player of roster) {
+    const role = player.id === selected.id ? LA_ROLE.SEEKER : LA_ROLE.RUNNER;
+    laSetRole(player, role);
+    player.sendMessage(
+      3,
+      role === LA_ROLE.SEEKER
+        ? "당신은 술래입니다. 도망자를 모두 잡으세요."
+        : "당신은 도망자입니다. 제한 시간 동안 살아남으세요."
+    );
+  }
+
+  api.sendTitle("RUN!", "술래를 피해 생존하세요.", 0xFF5555);
+  laUpdateScoreboard();
+  laStopTimer("roundHandle");
+
+  LA.roundHandle = api.setInterval(() => {
+    if (LA.phase !== "playing") return;
+    LA.secondsLeft--;
+    laUpdateScoreboard();
+
+    if (laCountRole(LA_ROLE.RUNNER) <= 0) {
+      laEndRound("seeker");
+    } else if (LA.secondsLeft <= 0) {
+      laEndRound("runners");
+    }
+  }, 1000);
+}
