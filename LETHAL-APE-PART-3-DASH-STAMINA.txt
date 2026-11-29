@@ -1,0 +1,67 @@
+
+// LETHAL APE — PART 3/5 — DASH & STAMINA
+// FOV 조절 API는 문서에 없어 건드리지 않습니다.
+// 기본 1인칭 시점과 플레이어의 실제 회전값을 사용합니다.
+
+function laDash(player) {
+  if (LA.phase !== "playing") return;
+  const data = laData(player);
+
+  if (data.role !== LA_ROLE.SEEKER && data.role !== LA_ROLE.RUNNER) return;
+  if (!player.isAlive() || player.isSpectator()) return;
+
+  const now = laNow();
+  if (now - data.lastDashAt < LA.config.dashCooldownMs) return;
+
+  if (data.stamina < LA.config.dashCost) {
+    player.sendMessage(2, "스태미나가 부족합니다.");
+    return;
+  }
+
+  const rotation = player.getRotation();
+  const yaw = rotation.x;
+  const forwardX = -Math.sin(yaw);
+  const forwardZ = Math.cos(yaw);
+
+  player.applyImpulse(
+    forwardX * LA.config.dashImpulse,
+    LA.config.dashVerticalImpulse,
+    forwardZ * LA.config.dashImpulse,
+    2.5
+  );
+
+  data.stamina = Math.max(0, data.stamina - LA.config.dashCost);
+  data.lastDashAt = now;
+  data.lastStaminaAt = now;
+
+  player.ui.startCooldown("la_dash", LA.config.dashCooldownMs);
+  player.playSound("random/orb", 0.45);
+  laUpdateHud(player);
+}
+
+api.on("buttonClick", (player, buttonId) => {
+  if (buttonId === "la_dash") laDash(player);
+});
+
+function laStaminaTick() {
+  const now = laNow();
+
+  laForEachPlayer(player => {
+    const data = laData(player);
+    if (data.role !== LA_ROLE.SEEKER && data.role !== LA_ROLE.RUNNER) return;
+    if (!player.isAlive() || player.isSpectator()) return;
+
+    const elapsed = Math.max(0, Math.min(500, now - data.lastStaminaAt));
+    data.lastStaminaAt = now;
+
+    if (data.stamina < LA.config.staminaMax) {
+      data.stamina = Math.min(
+        LA.config.staminaMax,
+        data.stamina + LA.config.staminaRegenPerSecond * elapsed / 1000
+      );
+      laUpdateHud(player);
+    }
+  });
+}
+
+LA.staminaHandle = api.setInterval(laStaminaTick, LA.config.tickMs);
