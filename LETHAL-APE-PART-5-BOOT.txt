@@ -1,0 +1,59 @@
+
+// LETHAL APE — PART 5/5 — JOIN/LEAVE & BOOT
+
+api.on("join", player => {
+  laData(player);
+  player.setCameraMode("first");
+  player.setGameMode("survival");
+  player.setMaxHealth(LA.config.maxHealth);
+  player.setHealth(LA.config.maxHealth);
+  player.setNaturalRegen(false);
+  player.setTeam(null);
+  player.setSpectator(false);
+  player.setActionBar("LETHAL APE | 다음 라운드 대기 중", undefined, { pinned: true });
+  player.sendTitle("LETHAL APE", "술래를 피해 살아남으세요.", 0xE8D34A);
+
+  if (LA.phase === "playing" || LA.phase === "intermission") {
+    laSetRole(player, LA_ROLE.WAITING);
+    player.sendMessage(2, "라운드 진행 중입니다. 다음 라운드부터 참가합니다.");
+  } else {
+    laSetRole(player, LA_ROLE.WAITING);
+    laStartCountdown();
+  }
+  laUpdateScoreboard();
+});
+
+api.on("leave", player => {
+  delete LA.players[player.id];
+
+  if (LA.phase === "playing") {
+    if (player.id === LA.seekerId) {
+      laEndRound("runners");
+    } else if (laCountRole(LA_ROLE.RUNNER) <= 0) {
+      laEndRound("seeker");
+    }
+  }
+
+  if (LA.phase === "countdown" && api.players.size < LA.config.minPlayers) {
+    laStopTimer("countdownHandle");
+    LA.phase = "waiting";
+  }
+
+  laUpdateScoreboard();
+  if (LA.phase === "waiting") laStartCountdown();
+});
+
+// Bootstrap existing players if the script is loaded after they joined.
+laForEachPlayer(player => {
+  laData(player);
+  player.setCameraMode("first");
+  player.setGameMode("survival");
+  player.setMaxHealth(LA.config.maxHealth);
+  player.setNaturalRegen(false);
+  if (LA.phase !== "playing") laSetRole(player, LA_ROLE.WAITING);
+});
+
+laUpdateScoreboard();
+api.log("LETHAL APE core initialized. Player-only mode; no mobs or NPCs spawned.");
+// API limitation: MineFun API.txt documents first/third-person camera selection,
+// but no FOV setter. Exact numeric FOV cannot be changed from this script.
