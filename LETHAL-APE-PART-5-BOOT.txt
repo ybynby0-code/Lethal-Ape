@@ -3,6 +3,7 @@
 
 api.on("join", player => {
   laData(player);
+  laGiveStarterTorch(player);
   player.setCameraMode("first");
   player.setGameMode("survival");
   player.setMaxHealth(LA.config.maxHealth);
@@ -46,6 +47,7 @@ api.on("leave", player => {
 // Bootstrap existing players if the script is loaded after they joined.
 laForEachPlayer(player => {
   laData(player);
+  laGiveStarterTorch(player);
   player.setCameraMode("first");
   player.setGameMode("survival");
   player.setMaxHealth(LA.config.maxHealth);
@@ -57,3 +59,119 @@ laUpdateScoreboard();
 api.log("LETHAL APE core initialized. Player-only mode; no mobs or NPCs spawned.");
 // API limitation: MineFun API.txt documents first/third-person camera selection,
 // but no FOV setter. Exact numeric FOV cannot be changed from this script.
+
+
+// RESOURCE SPAWNING & SHOP INITIALIZATION
+// 광물은 활성 플레이어 주변의 지면에 생성됩니다.
+// Trading Machine(블록 1251)은 맵에 직접 배치해야 합니다.
+
+api.shop.addCurrency("la_coin", {
+  name: "코인",
+  color: "#E9C46A",
+  source: "manual"
+});
+api.shop.addCategory("la_supplies", { name: "생존 장비" });
+api.shop.addItem("la_supplies", {
+  id: "la_shop_torch",
+  name: "손전등",
+  description: "전방을 비추는 손전등",
+  price: { la_coin: 4 },
+  purchase: "repeat",
+  sortPriority: 1
+});
+api.shop.addItem("la_supplies", {
+  id: "la_shop_nightvision",
+  name: "야간 투시 물약",
+  description: "어두운 곳에서 시야 확보",
+  price: { la_coin: 8 },
+  purchase: "repeat",
+  sortPriority: 2
+});
+api.shop.addItem("la_supplies", {
+  id: "la_shop_speed",
+  name: "속도 물약",
+  description: "속도 효과",
+  price: { la_coin: 6 },
+  purchase: "repeat",
+  sortPriority: 3
+});
+api.shop.addItem("la_supplies", {
+  id: "la_shop_jump",
+  name: "점프 강화 물약",
+  description: "점프 강화 효과",
+  price: { la_coin: 6 },
+  purchase: "repeat",
+  sortPriority: 4
+});
+api.shop.addItem("la_supplies", {
+  id: "la_shop_resistance",
+  name: "저항 물약",
+  description: "피해 저항 효과",
+  price: { la_coin: 10 },
+  purchase: "repeat",
+  sortPriority: 5
+});
+
+function laSpawnOneMineral(player) {
+  const origin = player.position;
+  const angle = Math.random() * Math.PI * 2;
+  const distance = 5 + Math.random() * LA.config.mineralSpawnRadius;
+  const x = Math.floor(origin.x + Math.cos(angle) * distance);
+  const z = Math.floor(origin.z + Math.sin(angle) * distance);
+  const startY = Math.floor(origin.y + 5);
+  let groundY = null;
+
+  for (let y = startY; y >= startY - 18; y--) {
+    const blockId = api.getBlock(x, y, z) & 2047;
+    if (blockId !== 0) {
+      groundY = y;
+      break;
+    }
+  }
+  if (groundY === null) return;
+
+  const pool = [
+    { id: LA.config.mineralItems.coal, weight: 48 },
+    { id: LA.config.mineralItems.iron, weight: 30 },
+    { id: LA.config.mineralItems.gold, weight: 16 },
+    { id: LA.config.mineralItems.diamond, weight: 6 }
+  ];
+  const roll = Math.random() * 100;
+  let sum = 0;
+  let selected = pool[0].id;
+  for (const entry of pool) {
+    sum += entry.weight;
+    if (roll <= sum) {
+      selected = entry.id;
+      break;
+    }
+  }
+
+  api.spawnDropItem(selected, 1, x + 0.5, groundY + 1.2, z + 0.5, 0, 0.15, 0);
+}
+
+function laMineralSpawnTick() {
+  if (LA.phase !== "playing") return;
+  const active = laAlivePlayers().filter(player => {
+    const role = laData(player).role;
+    return role === LA_ROLE.SEEKER || role === LA_ROLE.RUNNER;
+  });
+  if (active.length === 0) return;
+
+  for (let i = 0; i < LA.config.mineralSpawnCount; i++) {
+    const player = active[Math.floor(Math.random() * active.length)];
+    laSpawnOneMineral(player);
+  }
+}
+
+LA.resourceHandle = api.setInterval(
+  laMineralSpawnTick,
+  LA.config.mineralSpawnIntervalMs
+);
+
+// Give each player one torch for the flashlight system.
+function laGiveStarterTorch(player) {
+  if (!player.hasItem(LA.config.flashlightItemId)) {
+    player.giveItem(LA.config.flashlightItemId, 1);
+  }
+}
