@@ -99,3 +99,53 @@ api.on("playerRespawn", player => {
   player.setCameraMode("first");
   player.setHealth(LA.config.maxHealth);
 });
+
+
+// MINERAL REFINERY — interact with Trading Machine block (1251).
+// Ore values: coal 1, iron 2, gold 4, diamond 8 coins.
+api.setBlockInteraction(LA.config.tradingMachineBlockId, "광물 정제 / 상점");
+
+api.on("blockInteract", (player, coords, blockId, cancel) => {
+  if (blockId !== LA.config.tradingMachineBlockId) return;
+  cancel();
+
+  const ores = [
+    { id: LA.config.mineralItems.coal, value: 1, name: "석탄" },
+    { id: LA.config.mineralItems.iron, value: 2, name: "철광석" },
+    { id: LA.config.mineralItems.gold, value: 4, name: "금광석" },
+    { id: LA.config.mineralItems.diamond, value: 8, name: "다이아몬드" }
+  ];
+
+  let totalCoins = 0;
+  let totalOre = 0;
+  for (const ore of ores) {
+    const amount = player.countItem(ore.id);
+    if (amount > 0 && player.consumeItems([{ id: ore.id, quantity: amount }])) {
+      totalCoins += amount * ore.value;
+      totalOre += amount;
+    }
+  }
+
+  if (totalCoins > 0) {
+    player.addShopBalance("la_coin", totalCoins);
+    player.sendMessage(3, "광물 " + totalOre + "개 정제 완료 · +" + totalCoins + " 코인");
+  } else {
+    player.sendMessage(2, "정제할 광물이 없습니다. 맵에서 광물을 주워오세요.");
+  }
+
+  player.openShop("la_supplies");
+});
+
+api.on("shopPurchase", (player, itemId, price) => {
+  const rewards = {
+    la_shop_torch: { item: 1105, amount: 1 },
+    la_shop_nightvision: { item: 1213, amount: 1 },
+    la_shop_speed: { item: 1186, amount: 1 },
+    la_shop_jump: { item: 1178, amount: 1 },
+    la_shop_resistance: { item: 1170, amount: 1 }
+  };
+  const reward = rewards[itemId];
+  if (!reward) return;
+  player.giveItemOrDrop(reward.item, reward.amount);
+  player.sendMessage(3, "구매 완료: 아이템을 지급했습니다.");
+});
