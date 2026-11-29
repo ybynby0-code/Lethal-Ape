@@ -19,7 +19,7 @@ api.on("join", player => {
     player.sendMessage(2, "라운드 진행 중입니다. 다음 라운드부터 참가합니다.");
   } else {
     laSetRole(player, LA_ROLE.WAITING);
-    laStartCountdown();
+    laTryStartCountdown();
   }
   laUpdateScoreboard();
 });
@@ -56,6 +56,7 @@ laForEachPlayer(player => {
 });
 
 laUpdateScoreboard();
+laTryStartCountdown();
 api.log("LETHAL APE core initialized. Player-only mode; no mobs or NPCs spawned.");
 // API limitation: MineFun API.txt documents first/third-person camera selection,
 // but no FOV setter. Exact numeric FOV cannot be changed from this script.
