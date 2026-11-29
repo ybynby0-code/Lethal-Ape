@@ -1,7 +1,6 @@
-// LETHAL APE — PART 3/5 — DASH & STAMINA
-// 대시는 기존 방향 임펄스 방식이 아니라 0.5초간 이동 속도를 3으로 변경합니다.
-// 대시 중 화면을 잠시 어둡게 하고 근거리 안개로 시야를 약간 제한합니다.
-// MineFun API.txt에 문서화된 player.setMoveSpeed / player.setClientOption 사용.
+// LETHAL APE — PART 3/5 — DASH, STAMINA & FLASHLIGHT
+// 손전등: Torch(1105)를 들고 사용. 전방 콘 형태의 빛 입자 3초, 쿨타임 10초.
+// MineFun API: api.setItemUse / itemUse / player.playParticleEffect.
 
 function laDash(player) {
   if (LA.phase !== "playing") return;
@@ -21,11 +20,8 @@ function laDash(player) {
   data.stamina = Math.max(0, data.stamina - LA.config.dashCost);
   data.lastDashAt = now;
   data.lastStaminaAt = now;
-
-  // 기존 applyImpulse 방식 제거: 짧은 시간 동안 이동 속도만 변경.
   player.setMoveSpeed(LA.config.dashSpeed);
 
-  // 대시 순간의 어두운 화면 + 가까운 거리의 안개 효과.
   player.setClientOption("environment.light", LA.config.dashEnvironmentLight);
   player.setClientOption("fog.color", LA.config.dashFogColor);
   player.setClientOption("fog.near", LA.config.dashFogNear);
@@ -38,8 +34,6 @@ function laDash(player) {
   api.setTimeout(() => {
     const current = LA.players[player.id];
     if (!current) return;
-
-    // 라운드 도중 역할이 바뀌었다면 해당 역할의 기본 속도로 복구.
     if (LA.phase === "playing" &&
         (current.role === LA_ROLE.SEEKER || current.role === LA_ROLE.RUNNER) &&
         player.isAlive() && !player.isSpectator()) {
@@ -47,8 +41,6 @@ function laDash(player) {
         current.role === LA_ROLE.SEEKER ? LA.config.seekerSpeed : LA.config.runnerSpeed
       );
     }
-
-    // 대시 시야 효과 종료. null은 클라이언트 기본 설정으로 복귀.
     player.setClientOption("environment.light", null);
     player.setClientOption("fog.color", null);
     player.setClientOption("fog.near", null);
@@ -60,9 +52,41 @@ api.on("buttonClick", (player, buttonId) => {
   if (buttonId === "la_dash") laDash(player);
 });
 
+// Torch is item 1105 in MineFun API.txt.
+// A local forward-cone particle beam represents the flashlight direction.
+api.setItemUse(LA.config.flashlightItemId, {
+  cooldownMs: LA.config.flashlightCooldownMs,
+  keepBuiltIn: true
+});
+
+api.on("itemUse", (player, itemId, target) => {
+  if (itemId !== LA.config.flashlightItemId) return;
+  if (!player.isAlive() || player.isSpectator()) return;
+
+  player.playParticleEffect({
+    textureId: "spark",
+    position: { x: 0, y: 0, z: 1.2 },
+    count: 110,
+    pattern: "forwardCone",
+    spawnArea: {
+      shape: "box",
+      size: { x: 1.1, y: 0.8, z: 7 }
+    },
+    lifetime: { min: 2200, max: LA.config.flashlightDurationMs },
+    size: { min: 0.08, max: 0.2 },
+    color: {
+      from: [255, 238, 160],
+      to: [255, 255, 225]
+    },
+    lightMode: "unlit",
+    space: "local"
+  });
+  player.playSound("random/orb", 0.25);
+  player.sendMessage(3, "손전등 ON · 3초");
+});
+
 function laStaminaTick() {
   const now = laNow();
-
   laForEachPlayer(player => {
     const data = laData(player);
     if (data.role !== LA_ROLE.SEEKER && data.role !== LA_ROLE.RUNNER) return;
@@ -70,7 +94,6 @@ function laStaminaTick() {
 
     const elapsed = Math.max(0, Math.min(500, now - data.lastStaminaAt));
     data.lastStaminaAt = now;
-
     if (data.stamina < LA.config.staminaMax) {
       data.stamina = Math.min(
         LA.config.staminaMax,
