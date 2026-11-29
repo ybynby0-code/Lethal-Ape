@@ -22,7 +22,16 @@ const LA = {
     dashFogColor: 0x080808,
     dashFogNear: 2.5,
     dashFogFar: 14,
-    tickMs: 100
+    tickMs: 100,
+    flashlightItemId: 1105,
+    flashlightDurationMs: 3000,
+    flashlightCooldownMs: 10000,
+    mineralSpawnIntervalMs: 25000,
+    mineralSpawnCount: 3,
+    mineralSpawnRadius: 12,
+    mineralPickupRadius: 2.5,
+    tradingMachineBlockId: 1251,
+    mineralItems: { coal: 616, iron: 830, gold: 571, diamond: 581 }
   },
   phase: "waiting",
   secondsLeft: 180,
