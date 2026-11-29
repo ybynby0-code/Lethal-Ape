@@ -1,7 +1,7 @@
-
 // LETHAL APE — PART 3/5 — DASH & STAMINA
-// FOV 조절 API는 문서에 없어 건드리지 않습니다.
-// 기본 1인칭 시점과 플레이어의 실제 회전값을 사용합니다.
+// 대시는 기존 방향 임펄스 방식이 아니라 0.5초간 이동 속도를 3으로 변경합니다.
+// 대시 중 화면을 잠시 어둡게 하고 근거리 안개로 시야를 약간 제한합니다.
+// MineFun API.txt에 문서화된 player.setMoveSpeed / player.setClientOption 사용.
 
 function laDash(player) {
   if (LA.phase !== "playing") return;
@@ -18,25 +18,42 @@ function laDash(player) {
     return;
   }
 
-  const rotation = player.getRotation();
-  const yaw = rotation.x;
-  const forwardX = -Math.sin(yaw);
-  const forwardZ = Math.cos(yaw);
-
-  player.applyImpulse(
-    forwardX * LA.config.dashImpulse,
-    LA.config.dashVerticalImpulse,
-    forwardZ * LA.config.dashImpulse,
-    2.5
-  );
-
   data.stamina = Math.max(0, data.stamina - LA.config.dashCost);
   data.lastDashAt = now;
   data.lastStaminaAt = now;
 
+  // 기존 applyImpulse 방식 제거: 짧은 시간 동안 이동 속도만 변경.
+  player.setMoveSpeed(LA.config.dashSpeed);
+
+  // 대시 순간의 어두운 화면 + 가까운 거리의 안개 효과.
+  player.setClientOption("environment.light", LA.config.dashEnvironmentLight);
+  player.setClientOption("fog.color", LA.config.dashFogColor);
+  player.setClientOption("fog.near", LA.config.dashFogNear);
+  player.setClientOption("fog.far", LA.config.dashFogFar);
+
   player.ui.startCooldown("la_dash", LA.config.dashCooldownMs);
   player.playSound("random/orb", 0.45);
   laUpdateHud(player);
+
+  api.setTimeout(() => {
+    const current = LA.players[player.id];
+    if (!current) return;
+
+    // 라운드 도중 역할이 바뀌었다면 해당 역할의 기본 속도로 복구.
+    if (LA.phase === "playing" &&
+        (current.role === LA_ROLE.SEEKER || current.role === LA_ROLE.RUNNER) &&
+        player.isAlive() && !player.isSpectator()) {
+      player.setMoveSpeed(
+        current.role === LA_ROLE.SEEKER ? LA.config.seekerSpeed : LA.config.runnerSpeed
+      );
+    }
+
+    // 대시 시야 효과 종료. null은 클라이언트 기본 설정으로 복귀.
+    player.setClientOption("environment.light", null);
+    player.setClientOption("fog.color", null);
+    player.setClientOption("fog.near", null);
+    player.setClientOption("fog.far", null);
+  }, LA.config.dashDurationMs);
 }
 
 api.on("buttonClick", (player, buttonId) => {
