@@ -1,0 +1,116 @@
+// LETHAL APE — PART 1/5 — CORE
+// 이 파일부터 Part 5까지 순서대로 이어 붙여 Custom Mode에 입력합니다.
+// API 근거: MineFun API.txt. 맵 좌표는 아직 설정하지 않습니다.
+// 금지사항: 몹/NPC 생성 없음. 카메라 FOV를 지원하지 않는 API로 억지 조작하지 않음.
+
+const LA = {
+  config: {
+    minPlayers: 2,
+    roundSeconds: 180,
+    countdownSeconds: 5,
+    intermissionSeconds: 7,
+    maxHealth: 100,
+    seekerSpeed: 4.5,
+    runnerSpeed: 4.5,
+    staminaMax: 100,
+    staminaRegenPerSecond: 20,
+    dashCost: 30,
+    dashCooldownMs: 1200,
+    dashImpulse: 1.45,
+    dashVerticalImpulse: 0.04,
+    tickMs: 100
+  },
+  phase: "waiting",
+  secondsLeft: 180,
+  roundNumber: 0,
+  seekerId: null,
+  countdownHandle: null,
+  roundHandle: null,
+  staminaHandle: null,
+  intermissionHandle: null,
+  ending: false,
+  players: Object.create(null)
+};
+
+const LA_ROLE = {
+  WAITING: "WAITING",
+  SEEKER: "SEEKER",
+  RUNNER: "RUNNER",
+  CAUGHT: "CAUGHT"
+};
+
+function laNow() {
+  return Date.now();
+}
+
+function laData(player) {
+  let data = LA.players[player.id];
+  if (!data) {
+    data = {
+      role: LA_ROLE.WAITING,
+      stamina: LA.config.staminaMax,
+      lastDashAt: 0,
+      lastStaminaAt: laNow(),
+      wins: 0,
+      tags: 0
+    };
+    LA.players[player.id] = data;
+  }
+  return data;
+}
+
+function laForEachPlayer(callback) {
+  for (const [id, player] of api.players) callback(player, id);
+}
+
+function laCountRole(role) {
+  let count = 0;
+  laForEachPlayer(player => {
+    const data = laData(player);
+    if (data.role === role && player.isAlive() && !player.isSpectator()) count++;
+  });
+  return count;
+}
+
+function laAlivePlayers() {
+  const list = [];
+  laForEachPlayer(player => {
+    if (player.isAlive() && !player.isSpectator()) list.push(player);
+  });
+  return list;
+}
+
+function laStopTimer(field) {
+  if (LA[field] !== null) {
+    api.clearInterval(LA[field]);
+    LA[field] = null;
+  }
+}
+
+function laStopTimeout(field) {
+  if (LA[field] !== null) {
+    api.clearTimeout(LA[field]);
+    LA[field] = null;
+  }
+}
+
+// Secret role teams: nametag colors are intentionally hidden.
+api.createTeam("la_seeker", {
+  displayName: "Seeker",
+  color: "red",
+  friendlyFire: false,
+  colorNametags: false
+});
+api.createTeam("la_runner", {
+  displayName: "Runner",
+  color: "blue",
+  friendlyFire: false,
+  colorNametags: false
+});
+
+api.setGameOption("pvp", true);
+api.setGameOption("naturalRegen", false);
+api.setGameOption("fallDamage", false);
+api.setGameOption("keepInventory", true);
+api.scoreboard.setTitle("LETHAL APE");
+api.ui.setKillfeedEnabled(false);
