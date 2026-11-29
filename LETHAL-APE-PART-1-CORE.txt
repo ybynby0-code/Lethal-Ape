@@ -16,7 +16,7 @@ const LA = {
     staminaRegenPerSecond: 20,
     dashCost: 30,
     dashCooldownMs: 1200,
-    dashSpeed: 3,
+    dashSpeed: 8,
     dashDurationMs: 500,
     dashEnvironmentLight: 0.42,
     dashFogColor: 0x080808,
