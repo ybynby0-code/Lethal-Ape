@@ -65,6 +65,16 @@ function laSetRole(player, role) {
   laUpdateHud(player);
 }
 
+// Join 이벤트 시점에는 api.players에 새 플레이어가 아직 추가되지 않았을 수 있으므로
+// 짧게 기다린 뒤 실제 접속 인원으로 시작 조건을 다시 확인합니다.
+function laTryStartCountdown() {
+  api.setTimeout(() => {
+    if (LA.phase === "waiting" && api.players.size >= LA.config.minPlayers) {
+      laStartCountdown();
+    }
+  }, 300);
+}
+
 function laStartCountdown() {
   if (LA.phase !== "waiting" || api.players.size < LA.config.minPlayers) return;
 
