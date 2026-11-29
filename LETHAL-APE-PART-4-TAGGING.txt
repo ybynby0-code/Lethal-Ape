@@ -1,0 +1,101 @@
+
+// LETHAL APE — PART 4/5 — PLAYER TAGGING & ROUND RESULTS
+// 술래가 도망자를 공격하면 피해 대신 태그 처리합니다.
+// 몹/NPC는 생성하지 않습니다.
+
+function laEndRound(winner) {
+  if (LA.phase !== "playing" || LA.ending) return;
+
+  LA.ending = true;
+  LA.phase = "intermission";
+  laStopTimer("roundHandle");
+
+  if (winner === "seeker") {
+    api.sendTitle("술래 승리", "모든 도망자를 잡았습니다.", 0xFF5555);
+    const seeker = api.players.get(LA.seekerId);
+    if (seeker) laData(seeker).wins++;
+  } else {
+    api.sendTitle("도망자 승리", "시간이 끝날 때까지 생존했습니다.", 0x55AAFF);
+    laForEachPlayer(player => {
+      if (laData(player).role === LA_ROLE.RUNNER) laData(player).wins++;
+    });
+  }
+
+  laUpdateScoreboard();
+  LA.intermissionHandle = api.setTimeout(() => {
+    LA.intermissionHandle = null;
+    laResetPlayers();
+    LA.phase = "waiting";
+    LA.seekerId = null;
+    LA.secondsLeft = LA.config.roundSeconds;
+    laUpdateScoreboard();
+    laStartCountdown();
+  }, LA.config.intermissionSeconds * 1000);
+}
+
+function laResetPlayers() {
+  laForEachPlayer(player => {
+    player.setSpectator(false);
+    player.setTeam(null);
+    player.setHealth(LA.config.maxHealth);
+    laSetRole(player, LA_ROLE.WAITING);
+  });
+}
+
+api.on("playerAttack", (attacker, target, damage, cancel) => {
+  if (LA.phase !== "playing") {
+    cancel();
+    return;
+  }
+
+  const attackerRole = laData(attacker).role;
+  const targetRole = laData(target).role;
+
+  if (attackerRole === LA_ROLE.SEEKER && targetRole === LA_ROLE.RUNNER) {
+    cancel();
+    const attackerData = laData(attacker);
+    attackerData.tags++;
+
+    laSetRole(target, LA_ROLE.CAUGHT);
+    target.sendTitle("CAUGHT", "이번 라운드에서 탈락했습니다.", 0xFF5555);
+    attacker.sendMessage(3, "도망자를 잡았습니다.");
+    api.ui.addKillfeedLine({
+      killer: attacker,
+      victim: target,
+      color: 0xFF5555
+    });
+
+    laUpdateScoreboard();
+    if (laCountRole(LA_ROLE.RUNNER) <= 0) laEndRound("seeker");
+    return;
+  }
+
+  // 술래 이외의 공격, 팀킬, 잡힌 플레이어의 공격은 전부 취소.
+  cancel();
+});
+
+api.on("playerDeath", (player, killer, cause) => {
+  if (LA.phase !== "playing") return;
+
+  const data = laData(player);
+  if (data.role === LA_ROLE.RUNNER) {
+    data.role = LA_ROLE.CAUGHT;
+    player.setSpectator(true);
+  } else if (data.role === LA_ROLE.SEEKER) {
+    laEndRound("runners");
+  }
+
+  laUpdateScoreboard();
+  if (laCountRole(LA_ROLE.RUNNER) <= 0) laEndRound("seeker");
+});
+
+api.on("playerRespawn", player => {
+  const data = laData(player);
+  if (LA.phase === "playing" && data.role === LA_ROLE.CAUGHT) {
+    player.setSpectator(true);
+    player.setCameraMode("first");
+    return;
+  }
+  player.setCameraMode("first");
+  player.setHealth(LA.config.maxHealth);
+});
